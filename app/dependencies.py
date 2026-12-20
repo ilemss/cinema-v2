@@ -14,9 +14,11 @@ from app.database import get_db
 from app.models.user import User
 from app.repositories.movie_repository import MovieRepository
 from app.repositories.refresh_token_repository import RefreshTokenRepository
+from app.repositories.session_repository import SessionRepository
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
 from app.services.movie_service import MovieService
+from app.services.session_service import SessionService
 from app.services.user_service import UserService
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
@@ -32,6 +34,10 @@ def get_refresh_token_repository(db: AsyncSession = Depends(get_db)) -> RefreshT
 
 def get_movie_repository(db: AsyncSession = Depends(get_db)) -> MovieRepository:
     return MovieRepository(db)
+
+
+def get_session_repository(db: AsyncSession = Depends(get_db)) -> SessionRepository:
+    return SessionRepository(db)
 
 
 @lru_cache
@@ -69,6 +75,13 @@ def get_movie_service(
     file_storage: FileStorage = Depends(get_file_storage),
 ) -> MovieService:
     return MovieService(movie_repo, rating_provider, file_storage)
+
+
+def get_session_service(
+    session_repo: SessionRepository = Depends(get_session_repository),
+    movie_repo: MovieRepository = Depends(get_movie_repository),
+) -> SessionService:
+    return SessionService(session_repo, movie_repo)
 
 
 async def get_current_user(
