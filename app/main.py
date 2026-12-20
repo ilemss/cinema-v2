@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 
+from app.api.v1.auth import router as auth_router
+from app.api.v1.users import router as users_router
 from app.core.config import settings
 from app.core.error_handlers import register_exception_handlers
 from app.core.logging import setup_logging
@@ -10,6 +12,9 @@ setup_logging(settings.debug)
 app = FastAPI(title=settings.app_name)
 app.add_middleware(RequestLoggingMiddleware)
 register_exception_handlers(app)
+
+app.include_router(auth_router, prefix="/v1")
+app.include_router(users_router, prefix="/v1")
 
 
 @app.get("/health")
