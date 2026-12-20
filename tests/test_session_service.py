@@ -77,7 +77,14 @@ async def test_update_session_cannot_shrink_below_occupied_seat():
     session_repo = AsyncMock()
     movie_repo = AsyncMock()
     start = datetime.now(timezone.utc) + timedelta(days=2)
-    session_repo.get_by_id_for_update.return_value = SimpleNamespace(id=1, movie_id=1, hall_number=1, start_time=start, total_seats=20)
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=1,
+        movie_id=1,
+        hall_number=1,
+        start_time=start,
+        base_price=Decimal("450.00"),
+        total_seats=20,
+    )
     movie_repo.get_by_id.return_value = SimpleNamespace(id=1, duration_minutes=100)
     session_repo.list_hall_sessions_with_duration.return_value = []
     session_repo.get_occupied_seats.return_value = [2, 15]
@@ -134,3 +141,59 @@ async def test_get_seats_returns_occupied_and_available():
 
     assert seats["occupied_seats"] == [2, 4]
     assert seats["available_seats"] == [1, 3, 5]
+
+
+async def test_update_session_with_tickets_rejects_price_change():
+    session_repo = AsyncMock()
+    movie_repo = AsyncMock()
+    start = datetime.now(timezone.utc) + timedelta(days=2)
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=1,
+        movie_id=1,
+        hall_number=1,
+        start_time=start,
+        base_price=Decimal("400.00"),
+        total_seats=20,
+    )
+    movie_repo.get_by_id.return_value = SimpleNamespace(id=1, duration_minutes=100)
+    session_repo.get_occupied_seats.return_value = [1]
+
+    service = SessionService(session_repo, movie_repo)
+    with pytest.raises(SessionHasTicketsException):
+        await service.update_session(
+            1,
+            SessionUpdateRequest(
+                movie_id=1,
+                hall_number=1,
+                start_time=start,
+                base_price=Decimal("200.00"),
+                total_seats=20,
+            ),
+        )
+
+
+async def test_update_past_session_raises():
+    session_repo = AsyncMock()
+    movie_repo = AsyncMock()
+    past = datetime.now(timezone.utc) - timedelta(hours=2)
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=1,
+        movie_id=1,
+        hall_number=1,
+        start_time=past,
+        base_price=Decimal("400.00"),
+        total_seats=20,
+    )
+
+    service = SessionService(session_repo, movie_repo)
+    with pytest.raises(SessionInPastException):
+        await service.update_session(
+            1,
+            SessionUpdateRequest(
+                movie_id=1,
+                hall_number=1,
+                start_time=datetime.now(timezone.utc) + timedelta(days=2),
+                base_price=Decimal("400.00"),
+                total_seats=20,
+            ),
+        )

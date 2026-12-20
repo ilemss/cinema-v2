@@ -15,7 +15,7 @@ from app.core.exceptions import (
     RatingNotFoundException,
     StorageUnavailableException,
 )
-from app.schemas.movie import MovieCreateRequest
+from app.schemas.movie import MovieCreateRequest, MovieUpdateRequest
 from app.services.movie_service import MAX_POSTER_SIZE, MovieService
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -197,3 +197,49 @@ async def test_delete_movie_cleans_cancelled_tickets_first():
 
     repo.delete_cancelled_tickets_for_movie.assert_awaited_once_with(1)
     repo.delete.assert_awaited_once_with(movie)
+
+
+async def test_update_movie_title_change_resets_rating():
+    repo = AsyncMock()
+    rating_provider = create_autospec(MovieRatingProvider, instance=True)
+    storage = create_autospec(FileStorage, instance=True)
+    movie = SimpleNamespace(
+        id=1,
+        title="Inception",
+        description=None,
+        genre="Sci-Fi",
+        release_year=2010,
+        duration_minutes=148,
+        imdb_id="tt1375666",
+        imdb_rating=Decimal("8.8"),
+    )
+    repo.get_by_id.return_value = movie
+
+    service = MovieService(repo, rating_provider, storage)
+    await service.update_movie(
+        1,
+        MovieUpdateRequest(
+            title="Interstellar",
+            description="Space",
+            genre="Sci-Fi",
+            release_year=2014,
+            duration_minutes=169,
+            imdb_id=None,
+        ),
+    )
+
+    assert repo.update.call_args.kwargs["reset_rating"] is True
+
+
+async def test_delete_poster_clears_db_even_if_storage_delete_fails():
+    repo = AsyncMock()
+    rating_provider = create_autospec(MovieRatingProvider, instance=True)
+    storage = create_autospec(FileStorage, instance=True)
+    movie = SimpleNamespace(id=1, poster_key="movies/1/poster.png")
+    repo.get_by_id.return_value = movie
+    storage.delete.side_effect = FileStorageError("s3 temporary error")
+
+    service = MovieService(repo, rating_provider, storage)
+    await service.delete_poster(1)
+
+    repo.update_poster_key.assert_awaited_once_with(movie, None)

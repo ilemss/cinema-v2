@@ -8,6 +8,7 @@ import pytest
 from app.core.exceptions import (
     ForbiddenException,
     InvalidSeatException,
+    InvalidTicketStatusException,
     SeatAlreadyTakenException,
     SessionInPastException,
 )
@@ -150,3 +151,105 @@ async def test_delete_ticket_forbidden_for_other_user():
         await service.delete_ticket(1, current_user_id=7)
 
     ticket_repo.delete.assert_not_awaited()
+
+
+async def test_get_ticket_forbidden_for_other_user():
+    ticket_repo = AsyncMock()
+    session_repo = AsyncMock()
+    ticket_repo.get_by_id.return_value = SimpleNamespace(id=1, user_id=2, session_id=1)
+
+    service = TicketService(ticket_repo, session_repo)
+    with pytest.raises(ForbiddenException):
+        await service.get_ticket(1, current_user_id=7)
+
+
+async def test_update_ticket_cancelled_cannot_be_rebooked():
+    ticket_repo = AsyncMock()
+    session_repo = AsyncMock()
+    ticket = SimpleNamespace(
+        id=1,
+        user_id=7,
+        session_id=1,
+        seat_number=3,
+        discount_type="none",
+        status="cancelled",
+        final_price=Decimal("500.00"),
+    )
+    ticket_repo.get_by_id.return_value = ticket
+    ticket_repo.get_by_id_for_update.return_value = ticket
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=1,
+        start_time=_future_weekday(2),
+        base_price=Decimal("500.00"),
+        total_seats=10,
+    )
+
+    service = TicketService(ticket_repo, session_repo)
+    with pytest.raises(InvalidTicketStatusException):
+        await service.update_ticket(
+            1,
+            TicketUpdateRequest(seat_number=3, discount_type=DiscountType.NONE, status=TicketStatus.BOOKED),
+            current_user_id=7,
+        )
+
+
+async def test_update_ticket_paid_cannot_revert_or_change_seat():
+    ticket_repo = AsyncMock()
+    session_repo = AsyncMock()
+    ticket = SimpleNamespace(
+        id=1,
+        user_id=7,
+        session_id=1,
+        seat_number=3,
+        discount_type="none",
+        status="paid",
+        final_price=Decimal("500.00"),
+    )
+    ticket_repo.get_by_id.return_value = ticket
+    ticket_repo.get_by_id_for_update.return_value = ticket
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=1,
+        start_time=_future_weekday(2),
+        base_price=Decimal("500.00"),
+        total_seats=10,
+    )
+
+    service = TicketService(ticket_repo, session_repo)
+    with pytest.raises(InvalidTicketStatusException):
+        await service.update_ticket(
+            1,
+            TicketUpdateRequest(seat_number=3, discount_type=DiscountType.NONE, status=TicketStatus.BOOKED),
+            current_user_id=7,
+        )
+    with pytest.raises(InvalidTicketStatusException):
+        await service.update_ticket(
+            1,
+            TicketUpdateRequest(seat_number=4, discount_type=DiscountType.NONE, status=TicketStatus.PAID),
+            current_user_id=7,
+        )
+
+
+async def test_delete_ticket_paid_and_past_raises():
+    ticket_repo = AsyncMock()
+    session_repo = AsyncMock()
+    paid_ticket = SimpleNamespace(id=1, user_id=7, session_id=1, status="paid")
+    ticket_repo.get_by_id.return_value = paid_ticket
+    ticket_repo.get_by_id_for_update.return_value = paid_ticket
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=1,
+        start_time=_future_weekday(2),
+    )
+
+    service = TicketService(ticket_repo, session_repo)
+    with pytest.raises(InvalidTicketStatusException):
+        await service.delete_ticket(1, current_user_id=7)
+
+    booked_ticket = SimpleNamespace(id=2, user_id=7, session_id=2, status="booked")
+    ticket_repo.get_by_id.return_value = booked_ticket
+    ticket_repo.get_by_id_for_update.return_value = booked_ticket
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(
+        id=2,
+        start_time=datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    with pytest.raises(SessionInPastException):
+        await service.delete_ticket(2, current_user_id=7)

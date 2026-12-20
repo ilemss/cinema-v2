@@ -29,6 +29,7 @@ class ErrorCode(str, Enum):
     INVALID_SEAT = "INVALID_SEAT"
     TICKET_NOT_FOUND = "TICKET_NOT_FOUND"
     SEAT_ALREADY_TAKEN = "SEAT_ALREADY_TAKEN"
+    INVALID_TICKET_STATUS = "INVALID_TICKET_STATUS"
 
 
 class AppException(Exception):
@@ -221,11 +222,11 @@ class SessionInPastException(AppException):
 
 
 class SessionHasTicketsException(AppException):
-    def __init__(self, session_id: int) -> None:
+    def __init__(self, session_id: int, message: str | None = None) -> None:
         super().__init__(
             status_code=409,
             error_code=ErrorCode.SESSION_HAS_TICKETS,
-            message=f"Нельзя удалить сеанс {session_id}, пока есть активные билеты",
+            message=message or f"Нельзя удалить сеанс {session_id}, пока есть активные билеты",
             details={"session_id": session_id},
         )
 
@@ -259,4 +260,14 @@ class SeatAlreadyTakenException(AppException):
             message=f"Место {seat_number} на сеанс {session_id} уже занято",
             field="seat_number",
             details={"session_id": session_id, "seat_number": seat_number},
+        )
+
+
+class InvalidTicketStatusException(AppException):
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            status_code=400,
+            error_code=ErrorCode.INVALID_TICKET_STATUS,
+            message=message,
+            field="status",
         )

@@ -95,21 +95,33 @@ class SessionService:
         session = await self.session_repo.get_by_id_for_update(session_id)
         if session is None:
             raise SessionNotFoundException(session_id)
+        if _ensure_utc(session.start_time) <= datetime.now(timezone.utc):
+            raise SessionInPastException(session_id)
         movie = await self.movie_repo.get_by_id(data.movie_id)
         if movie is None:
             raise MovieNotFoundException(data.movie_id)
         start_time = _ensure_utc(data.start_time)
         if start_time <= datetime.now(timezone.utc):
             raise SessionInPastException(session_id)
+        occupied = await self.session_repo.get_occupied_seats(session_id)
+        if occupied:
+            if (
+                data.movie_id != session.movie_id
+                or start_time != _ensure_utc(session.start_time)
+                or data.base_price != session.base_price
+            ):
+                raise SessionHasTicketsException(
+                    session_id,
+                    f"Нельзя менять фильм, время или цену сеанса {session_id}, пока есть активные билеты",
+                )
+            if max(occupied) > data.total_seats:
+                raise InvalidSeatException(max(occupied), data.total_seats)
         await self._check_hall_conflict(
             hall_number=data.hall_number,
             start_time=start_time,
             duration_minutes=movie.duration_minutes,
             exclude_session_id=session_id,
         )
-        occupied = await self.session_repo.get_occupied_seats(session_id)
-        if occupied and max(occupied) > data.total_seats:
-            raise InvalidSeatException(max(occupied), data.total_seats)
         return await self.session_repo.update(
             session=session,
             movie_id=data.movie_id,

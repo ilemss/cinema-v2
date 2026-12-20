@@ -31,6 +31,20 @@ class RefreshTokenRepository:
         token.revoked = True
         await self.db.commit()
 
+    async def rotate(
+        self,
+        old_token: RefreshToken,
+        user_id: int,
+        new_token_hash: str,
+        expires_at: datetime,
+    ) -> RefreshToken:
+        old_token.revoked = True
+        record = RefreshToken(user_id=user_id, token_hash=new_token_hash, expires_at=expires_at)
+        self.db.add(record)
+        await self.db.commit()
+        await self.db.refresh(record)
+        return record
+
     async def revoke_all_for_user(self, user_id: int) -> None:
         await self.db.execute(
             update(RefreshToken)

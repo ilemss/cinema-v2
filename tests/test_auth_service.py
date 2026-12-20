@@ -9,7 +9,7 @@ from app.core.exceptions import (
     InvalidTokenException,
     UserAlreadyExistsException,
 )
-from app.core.security import create_access_token, create_refresh_token, hash_password, hash_token
+from app.core.security import create_access_token, create_refresh_token, hash_password, hash_token, verify_password
 from app.schemas.auth import RegisterRequest
 from app.services.auth_service import AuthService
 
@@ -100,8 +100,11 @@ async def test_refresh_rotates_token():
     service = AuthService(user_repo, refresh_repo)
     new_tokens = await service.refresh(old_token)
 
-    refresh_repo.revoke.assert_awaited_once_with(stored)
-    refresh_repo.create.assert_awaited_once()
+    refresh_repo.rotate.assert_awaited_once()
+    rotate_kwargs = refresh_repo.rotate.call_args.kwargs
+    assert rotate_kwargs["old_token"] == stored
+    assert rotate_kwargs["user_id"] == 1
+    assert rotate_kwargs["new_token_hash"] == hash_token(new_tokens["refresh_token"])
     assert new_tokens["refresh_token"] != old_token
 
 
@@ -139,3 +142,9 @@ async def test_get_user_from_access_token_uses_user_id():
     assert user == expected
     user_repo.get_by_id.assert_awaited_once_with(7)
     user_repo.get_by_username.assert_not_awaited()
+
+
+def test_verify_password_over_72_bytes_returns_false():
+    hashed = hash_password("secret123")
+    assert verify_password("a" * 80, hashed) is False
+    assert verify_password("ф" * 40, hashed) is False

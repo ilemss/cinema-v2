@@ -100,6 +100,11 @@ class MovieService:
         movie = await self.movie_repo.get_by_id(movie_id)
         if movie is None:
             raise MovieNotFoundException(movie_id)
+        reset_rating = (
+            data.title != movie.title
+            or data.release_year != movie.release_year
+            or data.imdb_id != movie.imdb_id
+        )
         return await self.movie_repo.update(
             movie=movie,
             title=data.title,
@@ -108,6 +113,7 @@ class MovieService:
             release_year=data.release_year,
             duration_minutes=data.duration_minutes,
             imdb_id=data.imdb_id,
+            reset_rating=reset_rating,
         )
 
     async def delete_movie(self, movie_id: int) -> None:
@@ -194,12 +200,12 @@ class MovieService:
             raise MovieNotFoundException(movie_id)
         if not movie.poster_key:
             raise PosterNotFoundException(movie_id)
-        try:
-            await asyncio.to_thread(self.file_storage.delete, movie.poster_key)
-        except FileStorageError:
-            logger.exception("Failed to delete poster for movie %s", movie_id)
-            raise StorageUnavailableException()
+        poster_key = movie.poster_key
         await self.movie_repo.update_poster_key(movie, None)
+        try:
+            await asyncio.to_thread(self.file_storage.delete, poster_key)
+        except FileStorageError:
+            logger.warning("Failed to delete poster %s from storage for movie %s", poster_key, movie_id)
 
     async def _fetch_rating(self, title: str, year: int | None, imdb_id: str | None):
         try:

@@ -71,8 +71,11 @@ def get_auth_service(
     return AuthService(user_repo, refresh_token_repo)
 
 
-def get_user_service(user_repo: UserRepository = Depends(get_user_repository)) -> UserService:
-    return UserService(user_repo)
+def get_user_service(
+    user_repo: UserRepository = Depends(get_user_repository),
+    refresh_token_repo: RefreshTokenRepository = Depends(get_refresh_token_repository),
+) -> UserService:
+    return UserService(user_repo, refresh_token_repo)
 
 
 def get_movie_service(

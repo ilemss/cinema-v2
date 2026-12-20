@@ -13,6 +13,15 @@ class TicketRepository:
     async def get_by_id(self, ticket_id: int) -> Ticket | None:
         return await self.db.get(Ticket, ticket_id)
 
+    async def get_by_id_for_update(self, ticket_id: int) -> Ticket | None:
+        result = await self.db.execute(
+            select(Ticket)
+            .where(Ticket.id == ticket_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
     async def get_active_by_session_and_seat(
         self,
         session_id: int,

@@ -24,10 +24,15 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        await asyncio.to_thread(get_file_storage().ensure_bucket)
-    except FileStorageError as e:
-        logger.warning("S3 bucket init skipped: %s", e)
+    for attempt in range(5):
+        try:
+            await asyncio.to_thread(get_file_storage().ensure_bucket)
+            break
+        except FileStorageError as e:
+            if attempt == 4:
+                logger.warning("S3 bucket init skipped: %s", e)
+            else:
+                await asyncio.sleep(1)
     yield
     await engine.dispose()
 
@@ -40,6 +45,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
 register_exception_handlers(app)
 

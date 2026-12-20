@@ -61,8 +61,20 @@ class AuthService:
         user = await self.user_repo.get_by_id(stored.user_id)
         if user is None:
             raise InvalidTokenException()
-        await self.refresh_token_repo.revoke(stored)
-        return await self._issue_tokens(user)
+        token_data = {"sub": user.username, "user_id": user.id}
+        access_token = create_access_token(token_data)
+        new_refresh_token, new_expires_at = create_refresh_token(token_data)
+        await self.refresh_token_repo.rotate(
+            old_token=stored,
+            user_id=user.id,
+            new_token_hash=hash_token(new_refresh_token),
+            expires_at=new_expires_at,
+        )
+        return {
+            "access_token": access_token,
+            "refresh_token": new_refresh_token,
+            "token_type": "bearer",
+        }
 
     async def logout(self, refresh_token: str, current_user_id: int) -> None:
         decode_token(refresh_token, expected_type="refresh")

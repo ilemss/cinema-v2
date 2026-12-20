@@ -20,17 +20,16 @@ async def list_tickets(
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
     session_id: int | None = Query(None, gt=0),
-    user_id: int | None = Query(None, gt=0),
     ticket_status: TicketStatus | None = Query(None, alias="status"),
     discount_type: DiscountType | None = Query(None),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     service: TicketService = Depends(get_ticket_service),
 ):
     tickets, total = await service.list_tickets(
         page=page,
         size=size,
         session_id=session_id,
-        user_id=user_id,
+        user_id=current_user.id,
         status=ticket_status,
         discount_type=discount_type,
     )
@@ -41,10 +40,10 @@ async def list_tickets(
 @router.get("/{ticket_id}", response_model=TicketResponse)
 async def get_ticket(
     ticket_id: int,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     service: TicketService = Depends(get_ticket_service),
 ):
-    return await service.get_ticket(ticket_id)
+    return await service.get_ticket(ticket_id, current_user.id)
 
 
 @router.post("/", response_model=TicketResponse, status_code=status.HTTP_201_CREATED)

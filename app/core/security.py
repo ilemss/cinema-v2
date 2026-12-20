@@ -16,7 +16,10 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    raw = plain_password.encode("utf-8")
+    if len(raw) > 72:
+        return False
+    return bcrypt.checkpw(raw, hashed_password.encode("utf-8"))
 
 
 def create_access_token(data: dict[str, Any]) -> str:

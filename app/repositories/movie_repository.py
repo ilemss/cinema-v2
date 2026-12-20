@@ -82,6 +82,7 @@ class MovieRepository:
         release_year: int,
         duration_minutes: int,
         imdb_id: str | None = None,
+        reset_rating: bool = False,
     ) -> Movie:
         movie.title = title
         movie.description = description
@@ -89,6 +90,8 @@ class MovieRepository:
         movie.release_year = release_year
         movie.duration_minutes = duration_minutes
         movie.imdb_id = imdb_id
+        if reset_rating:
+            movie.imdb_rating = None
         await self.db.commit()
         await self.db.refresh(movie)
         return movie

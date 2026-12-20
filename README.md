@@ -86,7 +86,7 @@ API_PORT=8001 docker compose up --build
 После запуска доступны:
 * Swagger UI: `http://localhost:8000/docs`
 * Healthcheck: `http://localhost:8000/health`
-* Консоль S3: `http://localhost:9001` (логин/пароль из `.env`, по умолчанию `minioadmin` / `minioadmin`)
+* Консоль S3: `http://localhost:9001` (логин `S3_ACCESS_KEY` и пароль `S3_SECRET_KEY` из `.env`; в `.env.example` пароль нужно поменять с `change-me` перед запуском)
 
 ## Локальный запуск без Docker (для разработки)
 
@@ -151,8 +151,8 @@ pytest -v
 | `POST` | `/v1/sessions/` | JWT | Создать сеанс (с проверкой пересечений в зале) |
 | `PUT` | `/v1/sessions/{session_id}` | JWT | Обновить сеанс |
 | `DELETE` | `/v1/sessions/{session_id}` | JWT | Удалить сеанс (если нет активных билетов) |
-| `GET` | `/v1/tickets/` | JWT | Список билетов (`page`, `size`, `session_id`, `user_id`, `status`, `discount_type`) |
-| `GET` | `/v1/tickets/{ticket_id}` | JWT | Билет по id |
+| `GET` | `/v1/tickets/` | JWT (свои билеты) | Список своих билетов (`page`, `size`, `session_id`, `status`, `discount_type`) |
+| `GET` | `/v1/tickets/{ticket_id}` | JWT (свой билет) | Свой билет по id |
 | `POST` | `/v1/tickets/` | JWT | Забронировать место на сеанс |
 | `PUT` | `/v1/tickets/{ticket_id}` | JWT (свой билет) | Изменить место, льготу или статус (`booked`/`paid`/`cancelled`) |
 | `DELETE` | `/v1/tickets/{ticket_id}` | JWT (свой билет) | Удалить билет |
