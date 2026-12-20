@@ -1,12 +1,12 @@
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 
 from app.dependencies import get_current_user, get_movie_service
 from app.models.user import User
 from app.schemas.common import PaginatedResponse
-from app.schemas.movie import MovieCreateRequest, MovieResponse, MovieUpdateRequest
-from app.services.movie_service import MovieService
+from app.schemas.movie import MovieCreateRequest, MovieResponse, MovieUpdateRequest, PosterResponse
+from app.services.movie_service import MAX_POSTER_SIZE, MovieService
 
 router = APIRouter(prefix="/movies", tags=["movies"])
 
@@ -79,3 +79,34 @@ async def sync_movie_rating(
     service: MovieService = Depends(get_movie_service),
 ):
     return await service.sync_rating(movie_id)
+
+
+@router.post("/{movie_id}/poster", response_model=PosterResponse)
+async def upload_movie_poster(
+    movie_id: int,
+    file: UploadFile = File(...),
+    _: User = Depends(get_current_user),
+    service: MovieService = Depends(get_movie_service),
+):
+    data = await file.read(MAX_POSTER_SIZE + 1)
+    key, url = await service.upload_poster(movie_id, data, file.filename or "poster")
+    return PosterResponse(movie_id=movie_id, key=key, url=url)
+
+
+@router.get("/{movie_id}/poster", response_model=PosterResponse)
+async def get_movie_poster(
+    movie_id: int,
+    service: MovieService = Depends(get_movie_service),
+):
+    key, url = await service.get_poster_url(movie_id)
+    return PosterResponse(movie_id=movie_id, key=key, url=url)
+
+
+@router.delete("/{movie_id}/poster", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_movie_poster(
+    movie_id: int,
+    _: User = Depends(get_current_user),
+    service: MovieService = Depends(get_movie_service),
+):
+    await service.delete_poster(movie_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

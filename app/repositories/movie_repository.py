@@ -104,6 +104,12 @@ class MovieRepository:
         await self.db.refresh(movie)
         return movie
 
+    async def update_poster_key(self, movie: Movie, poster_key: str | None) -> Movie:
+        movie.poster_key = poster_key
+        await self.db.commit()
+        await self.db.refresh(movie)
+        return movie
+
     async def delete(self, movie: Movie) -> None:
         await self.db.delete(movie)
         await self.db.commit()

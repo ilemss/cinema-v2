@@ -77,3 +77,9 @@ class MovieResponse(BaseModel):
     imdb_rating: Decimal | None
     poster_key: str | None
     created_at: datetime
+
+
+class PosterResponse(BaseModel):
+    movie_id: int
+    key: str
+    url: str

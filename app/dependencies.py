@@ -4,8 +4,11 @@ from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.file_storage import FileStorage
 from app.adapters.movie_rating import MovieRatingProvider
 from app.adapters.omdb_adapter import OmdbRatingAdapter
+from app.adapters.s3_client import create_s3_client
+from app.adapters.s3_storage import S3Storage
 from app.core.config import settings
 from app.database import get_db
 from app.models.user import User
@@ -40,6 +43,15 @@ def get_rating_provider() -> MovieRatingProvider:
     )
 
 
+@lru_cache
+def get_file_storage() -> FileStorage:
+    client = create_s3_client()
+    public_client = None
+    if settings.s3_public_endpoint and settings.s3_public_endpoint != settings.s3_endpoint:
+        public_client = create_s3_client(settings.s3_public_endpoint)
+    return S3Storage(client=client, bucket=settings.s3_bucket, public_client=public_client)
+
+
 def get_auth_service(
     user_repo: UserRepository = Depends(get_user_repository),
     refresh_token_repo: RefreshTokenRepository = Depends(get_refresh_token_repository),
@@ -54,8 +66,9 @@ def get_user_service(user_repo: UserRepository = Depends(get_user_repository)) -
 def get_movie_service(
     movie_repo: MovieRepository = Depends(get_movie_repository),
     rating_provider: MovieRatingProvider = Depends(get_rating_provider),
+    file_storage: FileStorage = Depends(get_file_storage),
 ) -> MovieService:
-    return MovieService(movie_repo, rating_provider)
+    return MovieService(movie_repo, rating_provider, file_storage)
 
 
 async def get_current_user(
