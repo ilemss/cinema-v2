@@ -1,3 +1,5 @@
+import asyncio
+
 from app.core.exceptions import (
     ForbiddenException,
     UserAlreadyExistsException,
@@ -27,7 +29,7 @@ class UserService:
             raise UserAlreadyExistsException("username", data.username)
         if await self.user_repo.get_by_email(data.email):
             raise UserAlreadyExistsException("email", data.email)
-        hashed = hash_password(data.password)
+        hashed = await asyncio.to_thread(hash_password, data.password)
         return await self.user_repo.create(data.username, str(data.email), hashed)
 
     async def update_user(self, user_id: int, data: UserUpdateRequest, current_user_id: int) -> User:
@@ -40,7 +42,7 @@ class UserService:
             raise UserAlreadyExistsException("username", data.username)
         if str(data.email) != user.email and await self.user_repo.get_by_email(str(data.email)):
             raise UserAlreadyExistsException("email", str(data.email))
-        hashed = hash_password(data.password) if data.password else None
+        hashed = await asyncio.to_thread(hash_password, data.password) if data.password else None
         return await self.user_repo.update(user, data.username, str(data.email), hashed)
 
     async def delete_user(self, user_id: int, current_user_id: int) -> None:

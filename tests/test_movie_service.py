@@ -10,6 +10,7 @@ from app.core.exceptions import (
     ExternalApiException,
     FileTooLargeException,
     InvalidFileException,
+    MovieHasTicketsException,
     PosterNotFoundException,
     RatingNotFoundException,
     StorageUnavailableException,
@@ -167,3 +168,32 @@ async def test_get_poster_storage_down_raises_502():
     service = MovieService(repo, rating_provider, storage)
     with pytest.raises(StorageUnavailableException):
         await service.get_poster_url(1)
+
+
+async def test_delete_movie_with_active_tickets_raises():
+    repo = AsyncMock()
+    rating_provider = create_autospec(MovieRatingProvider, instance=True)
+    storage = create_autospec(FileStorage, instance=True)
+    repo.get_by_id.return_value = SimpleNamespace(id=1, poster_key=None)
+    repo.has_active_tickets.return_value = True
+
+    service = MovieService(repo, rating_provider, storage)
+    with pytest.raises(MovieHasTicketsException):
+        await service.delete_movie(1)
+
+    repo.delete.assert_not_awaited()
+
+
+async def test_delete_movie_cleans_cancelled_tickets_first():
+    repo = AsyncMock()
+    rating_provider = create_autospec(MovieRatingProvider, instance=True)
+    storage = create_autospec(FileStorage, instance=True)
+    movie = SimpleNamespace(id=1, poster_key=None)
+    repo.get_by_id.return_value = movie
+    repo.has_active_tickets.return_value = False
+
+    service = MovieService(repo, rating_provider, storage)
+    await service.delete_movie(1)
+
+    repo.delete_cancelled_tickets_for_movie.assert_awaited_once_with(1)
+    repo.delete.assert_awaited_once_with(movie)

@@ -9,7 +9,7 @@ from app.core.exceptions import (
     InvalidTokenException,
     UserAlreadyExistsException,
 )
-from app.core.security import create_refresh_token, hash_password, hash_token
+from app.core.security import create_access_token, create_refresh_token, hash_password, hash_token
 from app.schemas.auth import RegisterRequest
 from app.services.auth_service import AuthService
 
@@ -94,7 +94,7 @@ async def test_refresh_rotates_token():
         expires_at=expires_at,
         revoked=False,
     )
-    refresh_repo.get_by_token_hash.return_value = stored
+    refresh_repo.get_by_token_hash_for_update.return_value = stored
     user_repo.get_by_id.return_value = SimpleNamespace(id=1, username="alice")
 
     service = AuthService(user_repo, refresh_repo)
@@ -116,10 +116,26 @@ async def test_refresh_reused_token_revokes_all_user_tokens():
         expires_at=datetime.now(timezone.utc) + timedelta(days=1),
         revoked=True,
     )
-    refresh_repo.get_by_token_hash.return_value = stored
+    refresh_repo.get_by_token_hash_for_update.return_value = stored
 
     service = AuthService(user_repo, refresh_repo)
     with pytest.raises(InvalidTokenException):
         await service.refresh(old_token)
 
+    refresh_repo.get_by_token_hash_for_update.assert_awaited_once()
     refresh_repo.revoke_all_for_user.assert_awaited_once_with(1)
+
+
+async def test_get_user_from_access_token_uses_user_id():
+    user_repo = AsyncMock()
+    refresh_repo = AsyncMock()
+    expected = SimpleNamespace(id=7, username="new_name")
+    user_repo.get_by_id.return_value = expected
+    token = create_access_token({"sub": "old_name", "user_id": 7})
+
+    service = AuthService(user_repo, refresh_repo)
+    user = await service.get_user_from_access_token(token)
+
+    assert user == expected
+    user_repo.get_by_id.assert_awaited_once_with(7)
+    user_repo.get_by_username.assert_not_awaited()

@@ -1,9 +1,11 @@
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.movie import Movie
+from app.models.session import Session
+from app.models.ticket import Ticket
 
 
 class MovieRepository:
@@ -109,6 +111,24 @@ class MovieRepository:
         await self.db.commit()
         await self.db.refresh(movie)
         return movie
+
+    async def has_active_tickets(self, movie_id: int) -> bool:
+        result = await self.db.execute(
+            select(Ticket.id)
+            .join(Session, Ticket.session_id == Session.id)
+            .where(Session.movie_id == movie_id, Ticket.status != "cancelled")
+            .limit(1)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def delete_cancelled_tickets_for_movie(self, movie_id: int) -> None:
+        session_ids = select(Session.id).where(Session.movie_id == movie_id)
+        await self.db.execute(
+            sa_delete(Ticket).where(
+                Ticket.session_id.in_(session_ids),
+                Ticket.status == "cancelled",
+            )
+        )
 
     async def delete(self, movie: Movie) -> None:
         await self.db.delete(movie)

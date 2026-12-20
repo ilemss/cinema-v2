@@ -86,6 +86,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        request_id = getattr(request.state, "request_id", None)
+        headers = {"X-Request-ID": request_id} if request_id else None
         return JSONResponse(
             status_code=500,
             content={
@@ -96,4 +98,5 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "details": {},
                 }
             },
+            headers=headers,
         )

@@ -21,6 +21,12 @@ class RefreshTokenRepository:
         result = await self.db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
         return result.scalar_one_or_none()
 
+    async def get_by_token_hash_for_update(self, token_hash: str) -> RefreshToken | None:
+        result = await self.db.execute(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
+        )
+        return result.scalar_one_or_none()
+
     async def revoke(self, token: RefreshToken) -> None:
         token.revoked = True
         await self.db.commit()

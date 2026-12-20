@@ -8,6 +8,7 @@ from app.core.exceptions import (
     ExternalApiException,
     FileTooLargeException,
     InvalidFileException,
+    MovieHasTicketsException,
     MovieNotFoundException,
     PosterNotFoundException,
     RatingNotFoundException,
@@ -113,7 +114,10 @@ class MovieService:
         movie = await self.movie_repo.get_by_id(movie_id)
         if movie is None:
             raise MovieNotFoundException(movie_id)
+        if await self.movie_repo.has_active_tickets(movie_id):
+            raise MovieHasTicketsException(movie_id)
         poster_key = movie.poster_key
+        await self.movie_repo.delete_cancelled_tickets_for_movie(movie_id)
         await self.movie_repo.delete(movie)
         if poster_key:
             try:

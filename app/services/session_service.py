@@ -92,7 +92,7 @@ class SessionService:
         )
 
     async def update_session(self, session_id: int, data: SessionUpdateRequest) -> Session:
-        session = await self.session_repo.get_by_id(session_id)
+        session = await self.session_repo.get_by_id_for_update(session_id)
         if session is None:
             raise SessionNotFoundException(session_id)
         movie = await self.movie_repo.get_by_id(data.movie_id)
@@ -120,12 +120,13 @@ class SessionService:
         )
 
     async def delete_session(self, session_id: int) -> None:
-        session = await self.session_repo.get_by_id(session_id)
+        session = await self.session_repo.get_by_id_for_update(session_id)
         if session is None:
             raise SessionNotFoundException(session_id)
         occupied = await self.session_repo.get_occupied_seats(session_id)
         if occupied:
             raise SessionHasTicketsException(session_id)
+        await self.session_repo.delete_cancelled_tickets(session_id)
         await self.session_repo.delete(session)
 
     async def _check_hall_conflict(

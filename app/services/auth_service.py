@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 
 from app.core.exceptions import (
@@ -33,19 +34,19 @@ class AuthService:
             raise UserAlreadyExistsException("username", data.username)
         if await self.user_repo.get_by_email(data.email):
             raise UserAlreadyExistsException("email", data.email)
-        hashed = hash_password(data.password)
+        hashed = await asyncio.to_thread(hash_password, data.password)
         return await self.user_repo.create(data.username, str(data.email), hashed)
 
     async def login(self, username: str, password: str) -> dict[str, str]:
         user = await self.user_repo.get_by_username(username)
-        if not user or not verify_password(password, user.hashed_password):
+        if not user or not await asyncio.to_thread(verify_password, password, user.hashed_password):
             raise InvalidCredentialsException()
         return await self._issue_tokens(user)
 
     async def refresh(self, refresh_token: str) -> dict[str, str]:
         decode_token(refresh_token, expected_type="refresh")
         token_hash = hash_token(refresh_token)
-        stored = await self.refresh_token_repo.get_by_token_hash(token_hash)
+        stored = await self.refresh_token_repo.get_by_token_hash_for_update(token_hash)
         if stored is None:
             raise InvalidTokenException("Refresh-токен не найден")
         if stored.revoked:
@@ -72,8 +73,11 @@ class AuthService:
 
     async def get_user_from_access_token(self, token: str) -> User:
         payload = decode_token(token, expected_type="access")
-        username = payload.get("sub")
-        user = await self.user_repo.get_by_username(username)
+        user_id = payload.get("user_id")
+        if user_id is not None:
+            user = await self.user_repo.get_by_id(user_id)
+        else:
+            user = await self.user_repo.get_by_username(payload.get("sub"))
         if user is None:
             raise InvalidTokenException()
         return user

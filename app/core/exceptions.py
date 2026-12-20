@@ -15,6 +15,7 @@ class ErrorCode(str, Enum):
     USER_NOT_FOUND = "USER_NOT_FOUND"
     USER_ALREADY_EXISTS = "USER_ALREADY_EXISTS"
     MOVIE_NOT_FOUND = "MOVIE_NOT_FOUND"
+    MOVIE_HAS_TICKETS = "MOVIE_HAS_TICKETS"
     POSTER_NOT_FOUND = "POSTER_NOT_FOUND"
     INVALID_FILE = "INVALID_FILE"
     FILE_TOO_LARGE = "FILE_TOO_LARGE"
@@ -113,6 +114,16 @@ class MovieNotFoundException(AppException):
             status_code=404,
             error_code=ErrorCode.MOVIE_NOT_FOUND,
             message=f"Фильм с id {movie_id} не найден",
+            details={"movie_id": movie_id},
+        )
+
+
+class MovieHasTicketsException(AppException):
+    def __init__(self, movie_id: int) -> None:
+        super().__init__(
+            status_code=409,
+            error_code=ErrorCode.MOVIE_HAS_TICKETS,
+            message=f"Нельзя удалить фильм {movie_id}, пока на его сеансы есть активные билеты",
             details={"movie_id": movie_id},
         )
 

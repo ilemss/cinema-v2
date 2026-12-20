@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.movie import Movie
@@ -118,6 +118,14 @@ class SessionRepository:
         await self.db.commit()
         await self.db.refresh(session)
         return session
+
+    async def delete_cancelled_tickets(self, session_id: int) -> None:
+        await self.db.execute(
+            sa_delete(Ticket).where(
+                Ticket.session_id == session_id,
+                Ticket.status == "cancelled",
+            )
+        )
 
     async def delete(self, session: Session) -> None:
         await self.db.delete(session)

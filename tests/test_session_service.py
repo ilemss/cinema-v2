@@ -77,7 +77,7 @@ async def test_update_session_cannot_shrink_below_occupied_seat():
     session_repo = AsyncMock()
     movie_repo = AsyncMock()
     start = datetime.now(timezone.utc) + timedelta(days=2)
-    session_repo.get_by_id.return_value = SimpleNamespace(id=1, movie_id=1, hall_number=1, start_time=start, total_seats=20)
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(id=1, movie_id=1, hall_number=1, start_time=start, total_seats=20)
     movie_repo.get_by_id.return_value = SimpleNamespace(id=1, duration_minutes=100)
     session_repo.list_hall_sessions_with_duration.return_value = []
     session_repo.get_occupied_seats.return_value = [2, 15]
@@ -99,7 +99,7 @@ async def test_update_session_cannot_shrink_below_occupied_seat():
 async def test_delete_session_with_active_tickets_raises():
     session_repo = AsyncMock()
     movie_repo = AsyncMock()
-    session_repo.get_by_id.return_value = SimpleNamespace(id=1)
+    session_repo.get_by_id_for_update.return_value = SimpleNamespace(id=1)
     session_repo.get_occupied_seats.return_value = [1]
 
     service = SessionService(session_repo, movie_repo)
@@ -107,6 +107,20 @@ async def test_delete_session_with_active_tickets_raises():
         await service.delete_session(1)
 
     session_repo.delete.assert_not_awaited()
+
+
+async def test_delete_session_cleans_cancelled_tickets_first():
+    session_repo = AsyncMock()
+    movie_repo = AsyncMock()
+    session = SimpleNamespace(id=1)
+    session_repo.get_by_id_for_update.return_value = session
+    session_repo.get_occupied_seats.return_value = []
+
+    service = SessionService(session_repo, movie_repo)
+    await service.delete_session(1)
+
+    session_repo.delete_cancelled_tickets.assert_awaited_once_with(1)
+    session_repo.delete.assert_awaited_once_with(session)
 
 
 async def test_get_seats_returns_occupied_and_available():
